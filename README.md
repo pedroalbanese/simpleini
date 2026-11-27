@@ -15,9 +15,25 @@ Features:
 ## Command
 
 ```
-Usage: ini [-f file] <set|get|del> [section] [parameter] [value]
-  -f string
-        Target INI File ('-' for stdin/stdout)
+INI Files Handler — ALBANESE Research Lab
+
+Usage: ./ini [-f file] <set|get|del> [section] [parameter] [value]
+
+Commands:
+  set    Set the value of a parameter in a section.
+  get    Get sections names, parameters, or a parameter value.
+  del    Delete a section or a parameter.
+
+Flags:
+  -f <file>   Target INI file ('-' for stdin/stdout)
+
+Synopsis:
+  ./ini -f <file> set <section> <parameter> <value>
+  ./ini -f <file> get [section] [parameter]
+  ./ini -f <file> del <section> [parameter]
+
+  <> imperative, [] optative.
+
 ```
 
 ## Contributing
