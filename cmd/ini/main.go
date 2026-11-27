@@ -14,28 +14,55 @@ var (
 	f = flag.String("f", "", "Target INI File ('-' for stdin/stdout)")
 )
 
+func usage() {
+	fmt.Fprintf(os.Stderr, `INI Files Handler — ALBANESE Research Lab
+
+Usage: %s [-f file] <set|get|del> [section] [parameter] [value]
+
+Commands:
+  set    Set the value of a parameter in a section.
+  get    Get sections names, parameters, or a parameter value.
+  del    Delete a section or a parameter.
+
+Flags:
+  -f <file>   Target INI file ('-' for stdin/stdout)
+
+Synopsis:
+  %s -f <file> set <section> <parameter> <value>
+  %s -f <file> get [section] [parameter]
+  %s -f <file> del <section> [parameter]
+
+  <> imperative, [] optative.`, os.Args[0], os.Args[0], os.Args[0], os.Args[0])
+}
+
+func init() {
+	flag.Usage = usage
+}
+
 func main() {
 	flag.Parse()
 
 	if len(os.Args) < 2 {
-		fmt.Fprintf(os.Stderr, "Usage: %s [-f file] <set|get|del> [section] [parameter] [value]\n", os.Args[0])
-		flag.PrintDefaults()
+		usage()
 		os.Exit(1)
 	}
 
 	if flag.Arg(0) != "get" && flag.Arg(0) != "set" && flag.Arg(0) != "del" {
-		fmt.Println("The first argument must be 'get', 'set', or 'del'.")
+		fmt.Fprintln(os.Stderr, "The first argument must be 'get', 'set', or 'del'.")
+		usage()
+		os.Exit(1)
 	}
 
 	var file *os.File
 	var err error
 	if *f == "-" || *f == "" {
 		file = os.Stdin
-	} else if *f != "-" {
+	} else {
 		file, err = os.OpenFile(*f, os.O_RDWR|os.O_CREATE, 0755)
 		if err != nil {
 			log.Fatal(err)
 		}
+		defer file.Close()
 	}
 
 	if flag.Arg(0) == "del" && flag.Arg(1) != "" && flag.Arg(2) == "" {
@@ -48,17 +75,15 @@ func main() {
 		if *f == "-" || *f == "" {
 			fmt.Print(ini)
 			os.Exit(0)
-		} else {
-			f, err := os.OpenFile(*f, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0755)
-			if err != nil {
-				log.Fatal(err)
-			}
-			defer f.Close()
-			err = ini.Write(f, true)
-			if err != nil {
-				fmt.Println("Error:", err)
-				return
-			}
+		}
+		f, err := os.OpenFile(*f, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0755)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer f.Close()
+		if err := ini.Write(f, true); err != nil {
+			fmt.Fprintln(os.Stderr, "Error:", err)
+			os.Exit(1)
 		}
 		os.Exit(0)
 	}
@@ -73,17 +98,15 @@ func main() {
 		if *f == "-" || *f == "" {
 			fmt.Print(ini)
 			os.Exit(0)
-		} else {
-			f, err := os.OpenFile(*f, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0755)
-			if err != nil {
-				log.Fatal(err)
-			}
-			defer f.Close()
-			err = ini.Write(f, true)
-			if err != nil {
-				fmt.Println("Error:", err)
-				return
-			}
+		}
+		f, err := os.OpenFile(*f, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0755)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer f.Close()
+		if err := ini.Write(f, true); err != nil {
+			fmt.Fprintln(os.Stderr, "Error:", err)
+			os.Exit(1)
 		}
 		os.Exit(0)
 	}
@@ -93,9 +116,8 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		str := ini.Sections()
-		for i := 0; i < len(str); i++ {
-			fmt.Printf("%s\n", str[i])
+		for _, s := range ini.Sections() {
+			fmt.Println(s)
 		}
 		os.Exit(0)
 	}
@@ -105,12 +127,12 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		str, err := ini.Properties(flag.Arg(1))
+		props, err := ini.Properties(flag.Arg(1))
 		if err != nil {
 			log.Fatal(err)
 		}
-		for i := 0; i < len(str); i++ {
-			fmt.Printf("%s\n", str[i])
+		for _, p := range props {
+			fmt.Println(p)
 		}
 		os.Exit(0)
 	}
@@ -124,12 +146,16 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-
-		fmt.Printf("%s\n", str)
+		fmt.Println(str)
 		os.Exit(0)
 	}
 
 	if flag.Arg(0) == "set" {
+		if flag.Arg(1) == "" || flag.Arg(2) == "" || flag.Arg(3) == "" {
+			fmt.Fprintln(os.Stderr, "set requires <section> <parameter> <value>")
+			usage()
+			os.Exit(1)
+		}
 		ini, err := simpleini.Parse(file)
 		if err != nil {
 			log.Fatal(err)
@@ -141,22 +167,26 @@ func main() {
 		}
 		if val != flag.Arg(3) {
 			log.Fatal("Bad posterior value")
-			return
 		}
 		var buf bytes.Buffer
-		err = ini.Write(&buf, true)
-		if err != nil {
-			log.Fatal("Write error: %s", err)
-			return
+		if err := ini.Write(&buf, true); err != nil {
+			log.Fatal("Write error: ", err)
 		}
-		_, err = file.Seek(0, 0)
-		if *f == "-" || *f == "" {
-			ini.Write(os.Stdout, true)
-		} else {
-			ini.Write(file, true)
-		}
-		if err := file.Close(); err != nil {
+		if _, err := file.Seek(0, 0); err != nil {
 			log.Fatal(err)
 		}
+		if *f == "-" || *f == "" {
+			if err := ini.Write(os.Stdout, true); err != nil {
+				log.Fatal(err)
+			}
+		} else {
+			if err := ini.Write(file, true); err != nil {
+				log.Fatal(err)
+			}
+		}
+		os.Exit(0)
 	}
+
+	usage()
+	os.Exit(1)
 }
