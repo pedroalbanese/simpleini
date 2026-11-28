@@ -32,7 +32,6 @@ Synopsis:
   ./ini -f <file> del <section> [parameter]
 
   <> imperative, [] optative.
-
 ```
 
 ## Contributing
